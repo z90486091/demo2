@@ -1,3 +1,5 @@
+PROMTP 1
+```markdown
 TASK: Replace my brittle keyword-based question routing with a measured hybrid router. The code in this repo may differ a lot from what I remember, so assume nothing about layout, file names, frameworks, schema or which earlier suggestions were applied.
 
 GOAL
@@ -88,3 +90,150 @@ PHASE 5 - OUTPUT RULES
 PHASE 6 - EVAL
 - Run all QnA cases through the chatbot. Report routing accuracy and answer match versus the old keyword baseline, and flag regressions.
 - List the questions that fell back and why.
+```
+
+PROMPT 2:
+```markdown
+- Run the check: open https://servicedesk.jsm.mycorp.com/rest/api/2/serverInfo in your logged-in browser.
+"deploymentType": "Server" means Data Center.
+"deploymentType": "Cloud" means Cloud.
+
+- If it errors or returns 401/403: the endpoint may be blocked for end users, or the API may sit on a different host. Try /rest/servicedeskapi/info, which returns the platform and version.
+```
+
+### SCRIPT TO INGEST THE DATA
+
+```python
+"""jira_pull.py: daily read-only pull of Jira/JSM Data Center issues into raw JSONL."""
+import json
+import os
+from datetime import datetime, timezone
+from pathlib import Path
+
+import requests
+
+BASE = os.environ["JIRA_BASE_URL"].rstrip("/")  # e.g. https://servicedesk.jsm.mycorp.com
+TOKEN = os.environ["JIRA_PAT"]                  # read-only Personal Access Token
+PROJECTS = [p.strip() for p in os.getenv("JIRA_PROJECTS", "ABC,DEF").split(",")]
+OUT = Path(os.getenv("RAW_DIR", "raw"))
+STATE = OUT / "state.json"
+PAGE = 100
+
+S = requests.Session()
+S.headers.update({"Authorization": f"Bearer {TOKEN}", "Accept": "application/json"})
+
+
+def pull(project: str, since: str | None) -> list[dict]:
+    jql = f'project = "{project}"'
+    if since:
+        jql += f' AND updated >= "{since}"'
+    jql += " ORDER BY updated ASC"
+    issues, start = [], 0
+    while True:
+        r = S.post(
+            f"{BASE}/rest/api/2/search",
+            json={"jql": jql, "startAt": start, "maxResults": PAGE, "fields": ["*all"]},
+            timeout=60,
+        )
+        r.raise_for_status()
+        data = r.json()
+        batch = data["issues"]
+        issues += batch
+        start += len(batch)
+        if not batch or start >= data["total"]:
+            return issues
+
+
+def main() -> None:
+    OUT.mkdir(exist_ok=True)
+    state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    now = datetime.now(timezone.utc)
+    with open(OUT / f"{now:%Y-%m-%d}.jsonl", "a", encoding="utf-8") as f:
+        for p in PROJECTS:
+            issues = pull(p, state.get(p))
+            for i in issues:
+                f.write(json.dumps({"fetched_at": now.isoformat(), "issue": i}) + "\n")
+            if issues:
+                # watermark = newest `updated`, minute precision; >= re-pulls it, so upsert by key
+                newest = max(i["fields"]["updated"] for i in issues)
+                state[p] = newest[:16].replace("T", " ")
+                STATE.write_text(json.dumps(state, indent=2))
+            print(f"{p}: {len(issues)} issues")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+**Usage**
+- Set `JIRA_BASE_URL` and `JIRA_PAT`. `JIRA_PROJECTS` defaults to `ABC,DEF`.
+- Run once a day with cron or Task Scheduler.
+
+**Behavior**
+- The first run pulls everything in each project, which is your backfill.
+- Later runs pull only issues updated since the stored watermark, kept per project in `raw/state.json`.
+- Output is one JSONL file per day with the unmodified Jira JSON, so the ingest step can replay from it.
+- Re-pulled issues repeat across files, so dedupe by `key` plus `updated` at ingest.
+
+**Assumptions and caveats**
+- It assumes Data Center, `/rest/api/2/search`, and a PAT sent as a Bearer token.
+- The `"ABC"` and `"DEF"` values are project keys, so it pulls every issue in those projects.
+- Deleted issues are not detected by this pull.
+- If a corporate SSL proxy breaks the TLS check, set `REQUESTS_CA_BUNDLE` to the company CA file. Don't disable verification.
+- The JQL `updated` comparison uses the Jira user's timezone. The watermark reuses Jira's own timestamp, so there's no clock mismatch.
+
+
+**Single table is fine at your scale.** It is not bad for this use case.
+
+- **Pros:** one query does filter plus vector search with no join, and there is one place to maintain.
+- **Cons:**
+  - Issue-level fields repeat on every chunk.
+  - Counts need `COUNT(DISTINCT issue_key)`.
+  - Top-N per issue needs `DISTINCT ON`.
+  - Updates must touch every chunk of the issue.
+- **Middle path:** keep one table and add a view for the SQL routes:
+  `CREATE VIEW issues AS SELECT DISTINCT ON (issue_key) ... FROM jira_chunks ORDER BY issue_key, ingested_at DESC;`
+- That gives you a clean per-issue surface without a schema split. Split into two tables only if the duplication starts to hurt.
+
+**A) DDL alone isn't enough. Run these too (psql):**
+
+```sql
+-- 1. exact schema
+\d+ jira_chunks
+
+-- 2. indexes
+SELECT indexname, indexdef FROM pg_indexes WHERE tablename = 'jira_chunks';
+
+-- 3. size
+SELECT count(*) AS chunks, count(DISTINCT issue_key) AS issues FROM jira_chunks;
+
+-- 4. one sample row, without the embedding
+SELECT id, issue_key, left(chunk_text, 300) AS chunk_preview, metadata
+FROM jira_chunks LIMIT 1;
+
+-- 5. which JSONB keys exist and how often
+SELECT k, count(*) FROM jira_chunks, jsonb_object_keys(metadata) k
+GROUP BY k ORDER BY 2 DESC;
+
+-- 6. cardinality of key columns (swap in your column names)
+SELECT 'priority' AS col, priority AS val, count(*) FROM jira_chunks GROUP BY 2 ORDER BY 3 DESC LIMIT 10;
+```
+
+- Row 5 matters most, because it shows what is still buried in JSONB.
+- Redact any account IDs or names from the sample before sharing.
+
+**B) ripgrep on the code:**
+
+```bash
+rg -n "CREATE TABLE|ALTER TABLE|CREATE INDEX" --glob '!*.lock'
+rg -n "INSERT INTO|ON CONFLICT|UPDATE .* SET" --glob '*.py'
+rg -n "metadata\s*->>?|metadata\s*@>" --glob '*.py'
+rg -n "<=>|vector\(|hnsw|ivfflat" --glob '*.py'
+rg -n "def (route|classify|detect|intent)|stopwords?|keywords?" --glob '*.py'
+rg -n "COUNT\(|GROUP BY|ORDER BY .* LIMIT" --glob '*.py'
+rg -n "EMBED_|chunk_size|CHUNK" --glob '*.py'
+```
+
+**How to share**
+- Paste the outputs of A and B. Omit the embedding column and any real names.
+- If something is confidential, send the structure only: column names, types, counts and the shape of a row.
