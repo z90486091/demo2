@@ -1,4 +1,4 @@
-# DeepWiki Q&A with Code Context for Repository: Azure/bicep
+# AKS to platform dbs - discussion
 ## Q1
 How do I connect from aks on a spoke to a database on another spoke... Different subscriptions..hub.spoke network architecture and spoke to spoke communication is not allowed
 ### Answer
