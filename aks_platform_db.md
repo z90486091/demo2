@@ -872,3 +872,138 @@ flowchart LR
 ```
 
 Same Track 1 stack — only the port (3306 / 1433 / 1521) and target FQDN change.
+
+# Drawio diagram
+Here's a drawio XML you can import (File → Import → XML, or paste into a new diagram via Extras → Edit Diagram). It covers both tracks:
+
+```xml
+<mxfile host="app.diagrams.net">
+  <diagram name="AKS-to-DB-PrivateLink" id="track1">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <!-- AKS Subscription -->
+        <mxCell id="aksSub" value="AKS Subscription" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="40" y="120" width="360" height="560" as="geometry" />
+        </mxCell>
+        <mxCell id="aksSpoke" value="AKS Spoke VNet" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;verticalAlign=top;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="60" y="160" width="320" height="500" as="geometry" />
+        </mxCell>
+        <mxCell id="pod" value="AKS Pod&#10;(app, sslmode=verify-full)" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="90" y="200" width="140" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="dns" value="Private DNS Zone&#10;privatelink.postgres.database.azure.com&#10;A record: server FQDN → PE IP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10" vertex="1" parent="1">
+          <mxGeometry x="90" y="300" width="260" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="pe" value="Private Endpoint&#10;NIC: local IP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="90" y="420" width="140" height="60" as="geometry" />
+        </mxCell>
+
+        <!-- DB Subscription -->
+        <mxCell id="dbSub" value="DB Subscription" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="560" y="120" width="800" height="560" as="geometry" />
+        </mxCell>
+        <mxCell id="dbSpoke" value="DB Spoke VNet" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;verticalAlign=top;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="580" y="160" width="760" height="500" as="geometry" />
+        </mxCell>
+        <mxCell id="pls" value="Private Link Service&#10;auto-approval: AKS sub" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="610" y="420" width="160" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="ilb" value="Internal Standard LB&#10;probe: TCP 5432&#10;idle timeout: 30 min" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="820" y="420" width="160" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="vmss" value="HAProxy VMSS (x2)&#10;resolves FQDN via 168.63.129.16&#10;re-resolves every 10s" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="1030" y="420" width="180" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="pg" value="Postgres Flexible Server&#10;delegated subnet&#10;private IP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="1030" y="200" width="180" height="70" as="geometry" />
+        </mxCell>
+
+        <!-- Edges Track 1 -->
+        <mxCell id="e1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2" edge="1" parent="1" source="pod" target="pe">
+          <mxGeometry relative="1" as="geometry" />
+          <mxCell value="TCP 5432 to FQDN" as="label" />
+        </mxCell>
+        <mxCell id="e1b" value="TCP 5432 to FQDN" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2" edge="1" parent="1" source="pod" target="pe">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e2" value="FQDN lookup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1" edge="1" parent="1" source="pod" target="dns">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e3" value="Private Link (Microsoft backbone)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=3;strokeColor=#0066CC" edge="1" parent="1" source="pe" target="pls">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2" edge="1" parent="1" source="pls" target="ilb">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e5" value="TCP 5432" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2" edge="1" parent="1" source="ilb" target="vmss">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="e6" value="re-resolves FQDN&#10;TCP 5432" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2" edge="1" parent="1" source="vmss" target="pg">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <!-- Title -->
+        <mxCell id="title" value="Track 1 — Postgres Flexible Server (VNet-integrated): Proxy + Private Link Service" style="text;html=1;fontSize=16;fontStyle=2" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="700" height="30" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram name="Track2-Native-PE" id="track2">
+    <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1400" pageHeight="900" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="t2title" value="Track 2 — Non-Postgres engines: native Private Endpoint" style="text;html=1;fontSize=16;fontStyle=2" vertex="1" parent="1">
+          <mxGeometry x="40" y="40" width="700" height="30" as="geometry" />
+        </mxCell>
+
+        <mxCell id="t2aksSub" value="AKS Subscription" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dae8fc;strokeColor=#6c8ebf;verticalAlign=top;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="40" y="120" width="400" height="400" as="geometry" />
+        </mxCell>
+        <mxCell id="t2aksSpoke" value="AKS Spoke VNet" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f5f5f5;strokeColor=#666666;verticalAlign=top;fontSize=12" vertex="1" parent="1">
+          <mxGeometry x="60" y="160" width="360" height="340" as="geometry" />
+        </mxCell>
+        <mxCell id="t2pod" value="AKS Pod" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#000000;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="90" y="200" width="140" height="50" as="geometry" />
+        </mxCell>
+        <mxCell id="t2dns" value="Private DNS Zone&#10;privatelink.* per service&#10;auto-registered via dnsZoneGroup" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#fff2cc;strokeColor=#d6b656;fontSize=10" vertex="1" parent="1">
+          <mxGeometry x="90" y="290" width="280" height="70" as="geometry" />
+        </mxCell>
+        <mxCell id="t2pe" value="Private Endpoint&#10;NIC: local IP" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#d5e8d4;strokeColor=#82b366;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="90" y="400" width="140" height="60" as="geometry" />
+        </mxCell>
+
+        <mxCell id="t2dbSub" value="DB Subscription" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#f8cecc;strokeColor=#b85450;verticalAlign=top;fontSize=14;fontStyle=1" vertex="1" parent="1">
+          <mxGeometry x="600" y="120" width="500" height="400" as="geometry" />
+        </mxCell>
+        <mxCell id="t2db" value="PaaS Database&#10;Azure SQL / Cosmos DB /&#10;MySQL Flexible (no VNet integration)&#10;publicNetworkAccess: Disabled" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffe6cc;strokeColor=#d79b00;fontSize=11" vertex="1" parent="1">
+          <mxGeometry x="660" y="200" width="280" height="90" as="geometry" />
+        </mxCell>
+        <mxCell id="t2approve" value="Pending connection → approve" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#b85450;dashed=1;fontSize=10" vertex="1" parent="1">
+          <mxGeometry x="660" y="330" width="220" height="40" as="geometry" />
+        </mxCell>
+
+        <mxCell id="t2e1" value="TCP to FQDN" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=2" edge="1" parent="1" source="t2pod" target="t2pe">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t2e2" value="FQDN lookup" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1" edge="1" parent="1" source="t2pod" target="t2dns">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t2e3" value="Private Link (Microsoft backbone)" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeWidth=3;strokeColor=#0066CC" edge="1" parent="1" source="t2pe" target="t2db">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="t2e4" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;dashed=1" edge="1" parent="1" source="t2db" target="t2approve">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
+```
+
+Two pages in one file: **"AKS-to-DB-PrivateLink"** (Track 1: pod → PE → PLS → ILB → HAProxy VMSS → Postgres) and **"Track2-Native-PE"** (pod → PE → PaaS DB directly). The thick blue edge is the Private Link path; dashed edges are DNS lookups and the approval flow.
